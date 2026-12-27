@@ -89,7 +89,11 @@ export class ItemsService {
 
   async list(section?: string, includeInactive = false, lowStockOnly = false) {
     const where: { section?: Section; active?: boolean } = {};
-    if (section === Section.LIQUOR || section === Section.CIGARETTE) {
+    if (
+      section === Section.LIQUOR ||
+      section === Section.CIGARETTE ||
+      section === Section.SNACK
+    ) {
       where.section = section;
     }
     if (!includeInactive) {
@@ -113,10 +117,13 @@ export class ItemsService {
 
   async create(dto: CreateItemDto) {
     const isCig = dto.section === Section.CIGARETTE;
+    const isSnack = dto.section === Section.SNACK;
 
     let unitType: UnitType;
     if (isCig) {
       unitType = UnitType.BOX;
+    } else if (isSnack) {
+      unitType = UnitType.PACK;
     } else {
       unitType = dto.unitType === UnitType.CAN ? UnitType.CAN : UnitType.BOTTLE;
     }
@@ -124,7 +131,7 @@ export class ItemsService {
     const sellingPrice =
       dto.sellingPrice !== undefined ? dto.sellingPrice : isCig ? 500 : undefined;
     if (sellingPrice === undefined) {
-      throw new BadRequestException('Selling price is required for liquor items.');
+      throw new BadRequestException('Selling price is required.');
     }
 
     const stickSellingPrice = isCig ? (dto.stickSellingPrice ?? 25) : null;

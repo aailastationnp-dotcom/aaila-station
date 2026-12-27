@@ -262,7 +262,7 @@
   const DESKTOP_TABS = [
     { id: 'home', label: 'Home', icon: '🏠' },
     { id: 'sale', label: 'Sale', icon: '💰' },
-    { id: 'items', label: 'Liquor & Cigarettes', icon: '🍾' },
+    { id: 'items', label: 'Items & Stock', icon: '🍾' },
     { id: 'stock-in', label: 'Stock In', icon: '📦' },
     { id: 'udhar', label: 'Udhar', icon: '📒' },
     { id: 'suppliers', label: 'Suppliers', icon: '🚚' },
@@ -762,31 +762,33 @@
     state.items = items;
     const filtered = items.filter((i) => i.section === state.itemSection);
     const isCig = state.itemSection === 'CIGARETTE';
+    const isSnack = state.itemSection === 'SNACK';
 
     el.innerHTML = `
       <div class="page-title">
-        <span>Liquor & Cigarettes</span>
-        <button id="addItemBtn" type="button" class="btn btn-primary btn-sm">+ Add ${isCig ? 'Cigarette' : 'Liquor'}</button>
+        <span>Items & Stock</span>
+        <button id="addItemBtn" type="button" class="btn btn-primary btn-sm">+ Add ${isCig ? 'Cigarette' : isSnack ? 'Snack' : 'Liquor'}</button>
       </div>
 
       <div class="tabs">
-        <button type="button" class="tab-btn ${!isCig ? 'active' : ''}" data-isec="LIQUOR">Liquor (Bottle/Can)</button>
-        <button type="button" class="tab-btn ${isCig ? 'active' : ''}" data-isec="CIGARETTE">Cigarettes (Box/Stick)</button>
+        <button type="button" class="tab-btn ${state.itemSection === 'LIQUOR' ? 'active' : ''}" data-isec="LIQUOR">Liquor</button>
+        <button type="button" class="tab-btn ${isCig ? 'active' : ''}" data-isec="CIGARETTE">Cigarettes</button>
+        <button type="button" class="tab-btn ${isSnack ? 'active' : ''}" data-isec="SNACK">Snacks</button>
       </div>
 
       <div class="card">
         ${
           filtered.length === 0
-            ? `<div class="empty-state">No ${isCig ? 'cigarettes' : 'liquor items'} added yet. Tap the button above to add your first item.</div>`
+            ? `<div class="empty-state">No ${isCig ? 'cigarettes' : isSnack ? 'snacks' : 'liquor items'} added yet. Tap the button above to add your first item.</div>`
             : filtered
                 .map(
                   (i) => `
           <div class="list-item ${i.active ? '' : 'cancelled'}">
             <div class="list-item-main">
-              <div class="list-item-title">${esc(i.name)} ${!i.active ? '<span class="badge badge-gray">Inactive</span>' : ''}</div>
+              <div class="list-item-title">${esc(i.name)} ${!i.active ? '<span class="badge badge-gray">Inactive</span>' : ''} ${i.sellingPrice <= 0 ? '<span class="badge badge-amber">Set Price</span>' : ''}</div>
               <div class="list-item-meta">${esc(i.brand)}${i.size ? ' · ' + esc(i.size) : ''} · ${isCig ? '20 sticks/box' : esc(i.unitType)}</div>
               <div class="list-item-meta">
-                Buy: ${rs(i.buyingPrice)} · Sell: <strong>${rs(i.sellingPrice)}</strong>${isCig ? ` / box · Stick: <strong>${rs(i.stickSellingPrice)}</strong>` : ''}
+                Buy: ${i.buyingPrice > 0 ? rs(i.buyingPrice) : '<em>not set</em>'} · Sell: <strong>${i.sellingPrice > 0 ? rs(i.sellingPrice) : '<em>not set</em>'}</strong>${isCig ? ` / box · Stick: <strong>${rs(i.stickSellingPrice)}</strong>` : ''}
               </div>
             </div>
             <div class="list-item-right">
@@ -818,14 +820,15 @@
 
   function openItemModal(item, section) {
     const isCig = section === 'CIGARETTE';
+    const isSnack = section === 'SNACK';
     const isEdit = Boolean(item);
     openModal(`
-      <h2>${isEdit ? 'Edit Item & Price' : `Add ${isCig ? 'Cigarette' : 'Liquor'}`}</h2>
+      <h2>${isEdit ? 'Edit Item & Price' : `Add ${isCig ? 'Cigarette' : isSnack ? 'Snack' : 'Liquor'}`}</h2>
       ${isEdit ? '<p class="alert alert-blue">Changing the price only affects NEW sales. Old sales keep their old price.</p>' : ''}
       <form id="itemForm">
         <div class="field">
           <label>Name *</label>
-          <input name="name" required value="${esc(item?.name || '')}" placeholder="${isCig ? 'e.g. Surya Red' : 'e.g. Khukuri Rum'}" />
+          <input name="name" required value="${esc(item?.name || '')}" placeholder="${isCig ? 'e.g. Surya Red' : isSnack ? 'e.g. Green Lays' : 'e.g. Khukuri Rum'}" />
         </div>
         <div class="form-row cols-2">
           <div class="field">
@@ -834,11 +837,11 @@
           </div>
           <div class="field">
             <label>Size</label>
-            <input name="size" value="${esc(item?.size || (isCig ? '20 sticks/box' : ''))}" placeholder="${isCig ? '20 sticks/box' : 'e.g. 750ml'}" />
+            <input name="size" value="${esc(item?.size || (isCig ? '20 sticks/box' : ''))}" placeholder="${isCig ? '20 sticks/box' : isSnack ? 'e.g. Rs 50 pack' : 'e.g. 750ml'}" />
           </div>
         </div>
         ${
-          !isCig && !isEdit
+          !isCig && !isSnack && !isEdit
             ? `<div class="field">
                 <label>Sold As</label>
                 <select name="unitType">
@@ -1444,7 +1447,7 @@
       if (opt.dataset.sec === 'CIGARETTE') {
         unitSel.innerHTML = '<option value="BOX">Box</option><option value="STICK">Stick</option>';
       } else {
-        unitSel.innerHTML = `<option value="${opt.dataset.unit}">${opt.dataset.unit === 'CAN' ? 'Can' : 'Bottle'}</option>`;
+        unitSel.innerHTML = `<option value="${opt.dataset.unit}">${opt.dataset.unit === 'CAN' ? 'Can' : opt.dataset.unit === 'PACK' ? 'Pack' : 'Bottle'}</option>`;
       }
     };
     if ($('#lossItem')) {
@@ -1643,7 +1646,7 @@
       if (opt.dataset.sec === 'CIGARETTE') {
         unitSel.innerHTML = '<option value="BOX">Box</option><option value="STICK">Stick</option>';
       } else {
-        unitSel.innerHTML = `<option value="${opt.dataset.unit}">${opt.dataset.unit === 'CAN' ? 'Can' : 'Bottle'}</option>`;
+        unitSel.innerHTML = `<option value="${opt.dataset.unit}">${opt.dataset.unit === 'CAN' ? 'Can' : opt.dataset.unit === 'PACK' ? 'Pack' : 'Bottle'}</option>`;
       }
     };
     $('#drawType').onchange = () => {

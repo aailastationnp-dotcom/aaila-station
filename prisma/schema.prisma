@@ -10,6 +10,7 @@ datasource db {
 enum Section {
   LIQUOR
   CIGARETTE
+  SNACK
 }
 
 enum UnitType {
@@ -17,6 +18,7 @@ enum UnitType {
   CAN
   BOX
   STICK
+  PACK
 }
 
 enum RecordStatus {

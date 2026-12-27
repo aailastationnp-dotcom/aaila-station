@@ -25,7 +25,12 @@ export function formatStockLabel(item: {
     }
     return base;
   }
-  const unit = item.unitType === UnitType.CAN ? 'can' : 'bottle';
+  const unit =
+    item.section === Section.SNACK || item.unitType === UnitType.PACK
+      ? 'pack'
+      : item.unitType === UnitType.CAN
+        ? 'can'
+        : 'bottle';
   return `${item.stockQty} ${unit}${item.stockQty === 1 ? '' : 's'}`;
 }
 
@@ -102,6 +107,16 @@ export async function deductItemStock(
     if (stockQty < quantity) {
       throw new BadRequestException(
         `Not enough stock for "${item.name}". Available: ${stockQty}, requested: ${quantity}.`,
+      );
+    }
+    stockQty -= quantity;
+  } else if (item.section === Section.SNACK) {
+    if (requestedUnit !== UnitType.PACK) {
+      throw new BadRequestException(`"${item.name}" is a snack and can only be sold by PACK.`);
+    }
+    if (stockQty < quantity) {
+      throw new BadRequestException(
+        `Not enough stock for "${item.name}". Available: ${stockQty} packs, requested: ${quantity}.`,
       );
     }
     stockQty -= quantity;
