@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#9a3412" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Aaila Station" />
+  <title>Aaila Station — Shop Manager</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="toast" class="toast hidden" role="alert"></div>
+  <div id="modalRoot" class="modal-backdrop hidden"></div>
+
+  <!-- AUTH SCREEN (First Setup / Login / Reset Password) -->
+  <div id="authScreen" class="auth-wrap hidden">
+    <div class="auth-card">
+      <div class="auth-header">
+        <div class="brand-mark">AS</div>
+        <div>
+          <h1>Aaila Station</h1>
+          <p id="authSubtitle">Loading...</p>
+        </div>
+      </div>
+
+      <div id="authError" class="alert alert-red hidden"></div>
+
+      <!-- First Setup Form -->
+      <form id="setupForm" class="hidden">
+        <div class="alert alert-blue">
+          First time setup: create your owner username and password. Keep your password safe.
+        </div>
+        <div class="field">
+          <label for="setupUsername">Username</label>
+          <input id="setupUsername" type="text" autocomplete="username" placeholder="e.g. owner" required minlength="3" />
+        </div>
+        <div class="field">
+          <label for="setupPassword">Password</label>
+          <input id="setupPassword" type="password" autocomplete="new-password" placeholder="At least 6 characters" required minlength="6" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Create Owner Account</button>
+      </form>
+
+      <!-- Recovery Key Display -->
+      <div id="recoveryBox" class="hidden">
+        <div class="recovery-box">
+          <strong>Save This Recovery Key!</strong>
+          <p class="text-muted" style="margin:6px 0 0;font-size:13px;">
+            Write it down in a safe notebook. If you ever forget your password, use this key to reset it. It will only be shown once.
+          </p>
+          <div id="recoveryKeyText" class="recovery-key"></div>
+          <button id="recoveryDoneBtn" type="button" class="btn btn-green btn-block">I Saved It — Open Shop</button>
+        </div>
+      </div>
+
+      <!-- Login Form -->
+      <form id="loginForm" class="hidden">
+        <div class="field">
+          <label for="loginUsername">Username</label>
+          <input id="loginUsername" type="text" autocomplete="username" required />
+        </div>
+        <div class="field">
+          <label for="loginPassword">Password</label>
+          <input id="loginPassword" type="password" autocomplete="current-password" required />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Log In</button>
+        <p style="text-align:center;margin:14px 0 0;">
+          <button id="showResetBtn" type="button" class="btn btn-outline btn-sm">Forgot Password? Reset with Recovery Key</button>
+        </p>
+      </form>
+
+      <!-- Reset Password Form -->
+      <form id="resetForm" class="hidden">
+        <div class="field">
+          <label for="resetUsername">Username</label>
+          <input id="resetUsername" type="text" autocomplete="username" required />
+        </div>
+        <div class="field">
+          <label for="resetKey">Recovery Key</label>
+          <input id="resetKey" type="text" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" required />
+        </div>
+        <div class="field">
+          <label for="resetNewPassword">New Password</label>
+          <input id="resetNewPassword" type="password" autocomplete="new-password" minlength="6" required />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Reset Password</button>
+        <p style="text-align:center;margin:12px 0 0;">
+          <button id="backToLoginBtn" type="button" class="btn btn-outline btn-sm">Back to Login</button>
+        </p>
+      </form>
+    </div>
+  </div>
+
+  <!-- MAIN APP -->
+  <div id="appScreen" class="hidden">
+    <header class="app-header">
+      <div class="header-title">
+        <div class="brand-mark" style="width:36px;height:36px;font-size:15px;border-radius:9px;background:#7c2d12;">AS</div>
+        <div>
+          <h1>Aaila Station</h1>
+          <small id="nepalClock">Nepal Time</small>
+        </div>
+      </div>
+      <div class="btn-row">
+        <button id="installAppBtn" class="btn btn-soft btn-sm hidden" type="button">Add to Home</button>
+        <button id="refreshBtn" class="btn btn-outline btn-sm" type="button" style="background:#7c2d12;color:#fff;border-color:#c2410c;">Refresh</button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside id="sidebarNav" class="sidebar"></aside>
+      <main id="pageContent" class="main-content"></main>
+    </div>
+
+    <nav id="bottomNav" class="bottom-nav"></nav>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

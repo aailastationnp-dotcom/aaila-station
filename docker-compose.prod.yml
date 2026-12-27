@@ -1,0 +1,81 @@
+# Full production stack for a VPS (Hetzner / DigitalOcean / Oracle Cloud)
+# Gives you: App + PostgreSQL + Automatic Free HTTPS (Caddy) + Daily Backups
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: aaila-station-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-aaila}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-aaila_station}
+      TZ: Asia/Kathmandu
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-aaila} -d ${POSTGRES_DB:-aaila_station}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    container_name: aaila-station-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      TRUST_PROXY: "1"
+      COOKIE_SECURE: "true"
+      DATABASE_URL: postgresql://${POSTGRES_USER:-aaila}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-aaila_station}?schema=public
+      TZ: Asia/Kathmandu
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: aaila-station-https
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env (e.g. shop.yourdomain.com)}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  backup:
+    image: postgres:16-alpine
+    container_name: aaila-station-backup
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER:-aaila}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-aaila_station}
+      TZ: Asia/Kathmandu
+    volumes:
+      - ./backups:/backups
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        while true; do
+          TS=$$(date +%Y-%m-%d_%H-%M-%S)
+          pg_dump | gzip > "/backups/aaila_station_$${TS}.sql.gz" && echo "Saved backup $${TS}"
+          find /backups -name 'aaila_station_*.sql.gz' -type f -mtime +30 -delete
+          sleep 86400
+        done
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

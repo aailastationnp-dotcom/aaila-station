@@ -1,0 +1,300 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Section {
+  LIQUOR
+  CIGARETTE
+}
+
+enum UnitType {
+  BOTTLE
+  CAN
+  BOX
+  STICK
+}
+
+enum RecordStatus {
+  ACTIVE
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  ONLINE
+}
+
+enum LossReason {
+  BREAKAGE
+  EXPIRED
+  OTHER
+}
+
+enum ExpenseCategory {
+  RENT
+  SALARY
+  ELECTRICITY
+  SHOP_ITEMS
+  OTHER
+}
+
+enum DrawingType {
+  CASH
+  ITEM
+}
+
+model User {
+  id              Int       @id @default(autoincrement())
+  username        String    @unique
+  passwordHash    String
+  recoveryKeyHash String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  sessions        Session[]
+}
+
+model Session {
+  id        Int       @id @default(autoincrement())
+  userId    Int
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  label     String    @default("")
+  createdAt DateTime  @default(now())
+  revokedAt DateTime?
+
+  @@index([userId])
+}
+
+model Item {
+  id                Int           @id @default(autoincrement())
+  section           Section
+  name              String
+  brand             String        @default("")
+  size              String        @default("")
+  unitType          UnitType
+  buyingPrice       Decimal       @db.Decimal(12, 2)
+  sellingPrice      Decimal       @db.Decimal(12, 2)
+  stickSellingPrice Decimal?      @db.Decimal(12, 2)
+  sticksPerBox      Int           @default(1)
+  stockQty          Int           @default(0)
+  openSticks        Int           @default(0)
+  lowStockThreshold Int           @default(5)
+  active            Boolean       @default(true)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  stockInLines StockInLine[]
+  saleLines    SaleLine[]
+  losses       StockLoss[]
+  drawings     Drawing[]
+
+  @@index([section, active])
+}
+
+model Supplier {
+  id             Int               @id @default(autoincrement())
+  name           String
+  phone          String            @default("")
+  address        String            @default("")
+  notes          String            @default("")
+  openingBalance Decimal           @default(0) @db.Decimal(12, 2)
+  active         Boolean           @default(true)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  stockIns StockIn[]
+  payments SupplierPayment[]
+}
+
+model StockIn {
+  id           Int           @id @default(autoincrement())
+  supplierId   Int
+  supplier     Supplier      @relation(fields: [supplierId], references: [id])
+  businessDate String
+  totalAmount  Decimal       @db.Decimal(12, 2)
+  paidAmount   Decimal       @default(0) @db.Decimal(12, 2)
+  paidMethod   PaymentMethod @default(CASH)
+  notes        String        @default("")
+  status       RecordStatus  @default(ACTIVE)
+  cancelledAt  DateTime?
+  cancelReason String?
+  createdAt    DateTime      @default(now())
+
+  lines StockInLine[]
+
+  @@index([businessDate, status])
+  @@index([supplierId, status])
+}
+
+model StockInLine {
+  id          Int     @id @default(autoincrement())
+  stockInId   Int
+  stockIn     StockIn @relation(fields: [stockInId], references: [id])
+  itemId      Int
+  item        Item    @relation(fields: [itemId], references: [id])
+  quantity    Int
+  buyingPrice Decimal @db.Decimal(12, 2)
+  lineTotal   Decimal @db.Decimal(12, 2)
+
+  @@index([stockInId])
+  @@index([itemId])
+}
+
+model SupplierPayment {
+  id           Int           @id @default(autoincrement())
+  supplierId   Int
+  supplier     Supplier      @relation(fields: [supplierId], references: [id])
+  amount       Decimal       @db.Decimal(12, 2)
+  method       PaymentMethod @default(CASH)
+  businessDate String
+  notes        String        @default("")
+  status       RecordStatus  @default(ACTIVE)
+  cancelledAt  DateTime?
+  cancelReason String?
+  createdAt    DateTime      @default(now())
+
+  @@index([supplierId, status])
+  @@index([businessDate, status])
+}
+
+model Customer {
+  id             Int            @id @default(autoincrement())
+  name           String
+  phone          String         @default("")
+  notes          String         @default("")
+  openingBalance Decimal        @default(0) @db.Decimal(12, 2)
+  active         Boolean        @default(true)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  sales         Sale[]
+  udharPayments UdharPayment[]
+}
+
+model Sale {
+  id           Int          @id @default(autoincrement())
+  businessDate String
+  customerId   Int?
+  customer     Customer?    @relation(fields: [customerId], references: [id])
+  totalAmount  Decimal      @db.Decimal(12, 2)
+  cashPaid     Decimal      @default(0) @db.Decimal(12, 2)
+  onlinePaid   Decimal      @default(0) @db.Decimal(12, 2)
+  creditAmount Decimal      @default(0) @db.Decimal(12, 2)
+  totalCost    Decimal      @db.Decimal(12, 2)
+  totalProfit  Decimal      @db.Decimal(12, 2)
+  notes        String       @default("")
+  status       RecordStatus @default(ACTIVE)
+  cancelledAt  DateTime?
+  cancelReason String?
+  createdAt    DateTime     @default(now())
+
+  lines SaleLine[]
+
+  @@index([businessDate, status])
+  @@index([customerId, status])
+}
+
+model SaleLine {
+  id         Int      @id @default(autoincrement())
+  saleId     Int
+  sale       Sale     @relation(fields: [saleId], references: [id])
+  itemId     Int
+  item       Item     @relation(fields: [itemId], references: [id])
+  saleUnit   UnitType
+  quantity   Int
+  unitPrice  Decimal  @db.Decimal(12, 2)
+  unitCost   Decimal  @db.Decimal(12, 2)
+  lineTotal  Decimal  @db.Decimal(12, 2)
+  lineCost   Decimal  @db.Decimal(12, 2)
+  lineProfit Decimal  @db.Decimal(12, 2)
+
+  @@index([saleId])
+  @@index([itemId])
+}
+
+model UdharPayment {
+  id           Int           @id @default(autoincrement())
+  customerId   Int
+  customer     Customer      @relation(fields: [customerId], references: [id])
+  amount       Decimal       @db.Decimal(12, 2)
+  method       PaymentMethod @default(CASH)
+  businessDate String
+  notes        String        @default("")
+  status       RecordStatus  @default(ACTIVE)
+  cancelledAt  DateTime?
+  cancelReason String?
+  createdAt    DateTime      @default(now())
+
+  @@index([customerId, status])
+  @@index([businessDate, status])
+}
+
+model StockLoss {
+  id           Int          @id @default(autoincrement())
+  itemId       Int
+  item         Item         @relation(fields: [itemId], references: [id])
+  reason       LossReason
+  unit         UnitType
+  quantity     Int
+  unitCost     Decimal      @db.Decimal(12, 2)
+  totalLoss    Decimal      @db.Decimal(12, 2)
+  businessDate String
+  notes        String       @default("")
+  status       RecordStatus @default(ACTIVE)
+  cancelledAt  DateTime?
+  cancelReason String?
+  createdAt    DateTime     @default(now())
+
+  @@index([businessDate, status])
+  @@index([itemId])
+}
+
+model Expense {
+  id           Int             @id @default(autoincrement())
+  category     ExpenseCategory
+  amount       Decimal         @db.Decimal(12, 2)
+  method       PaymentMethod   @default(CASH)
+  businessDate String
+  notes        String          @default("")
+  status       RecordStatus    @default(ACTIVE)
+  cancelledAt  DateTime?
+  cancelReason String?
+  createdAt    DateTime        @default(now())
+
+  @@index([businessDate, status])
+}
+
+model Drawing {
+  id           Int          @id @default(autoincrement())
+  type         DrawingType
+  itemId       Int?
+  item         Item?        @relation(fields: [itemId], references: [id])
+  unit         UnitType?
+  quantity     Int?
+  unitCost     Decimal?     @db.Decimal(12, 2)
+  amount       Decimal      @db.Decimal(12, 2)
+  businessDate String
+  notes        String       @default("")
+  status       RecordStatus @default(ACTIVE)
+  cancelledAt  DateTime?
+  cancelReason String?
+  createdAt    DateTime     @default(now())
+
+  @@index([businessDate, status])
+}
+
+model DailyCash {
+  id           Int       @id @default(autoincrement())
+  businessDate String    @unique
+  openingCash  Decimal   @default(0) @db.Decimal(12, 2)
+  closingCash  Decimal?  @db.Decimal(12, 2)
+  notes        String    @default("")
+  closedAt     DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
