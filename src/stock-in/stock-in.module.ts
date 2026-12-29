@@ -1,5 +1,5 @@
 import { BadRequestException, Body, Controller, Get, Injectable, NotFoundException, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
-import { PaymentMethod, RecordStatus } from '@prisma/client';
+import { PaymentMethod, RecordStatus, Section, UnitType } from '@prisma/client';
 import { Type } from 'class-transformer';
 import { ArrayMinSize, IsArray, IsEnum, IsInt, IsNumber, IsOptional, IsString, Min, ValidateNested } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
@@ -9,9 +9,18 @@ class StockInLineDto {
   @IsInt()
   itemId: number;
 
+  @IsOptional()
+  @IsEnum(UnitType)
+  unit?: UnitType;
+
   @IsInt()
-  @Min(1)
+  @Min(0)
   quantity: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  extraSticks?: number;
 
   @IsNumber()
   @Min(0)
@@ -52,6 +61,28 @@ class CancelDto {
   reason?: string;
 }
 
+export function formatStockInLineQty(line: {
+  quantity: number;
+  extraSticks?: number;
+  unit?: UnitType | null;
+  item?: { section: Section; unitType: UnitType } | null;
+}): string {
+  const extra = line.extraSticks || 0;
+  const isCig = line.item?.section === Section.CIGARETTE || line.unit === UnitType.BOX || line.unit === UnitType.STICK || extra > 0;
+  if (isCig) {
+    if (line.unit === UnitType.STICK && extra === 0) {
+      return `${line.quantity} stick${line.quantity === 1 ? '' : 's'}`;
+    }
+    const parts: string[] = [];
+    if (line.quantity > 0) parts.push(`${line.quantity} box${line.quantity === 1 ? '' : 'es'}`);
+    if (extra > 0) parts.push(`${extra} stick${extra === 1 ? '' : 's'}`);
+    return parts.join(' + ') || '0';
+  }
+  const u = line.unit || line.item?.unitType || UnitType.BOTTLE;
+  const word = u === UnitType.CAN ? 'can' : u === UnitType.PACK ? 'pack' : 'bottle';
+  return `${line.quantity} ${word}${line.quantity === 1 ? '' : 's'}`;
+}
+
 @Injectable()
 export class StockInService {
   constructor(private readonly prisma: PrismaService) {}
@@ -65,7 +96,17 @@ export class StockInService {
         supplier: { select: { id: true, name: true } },
         lines: {
           include: {
-            item: { select: { id: true, name: true, brand: true, size: true, section: true, unitType: true } },
+            item: {
+              select: {
+                id: true,
+                name: true,
+                brand: true,
+                size: true,
+                section: true,
+                unitType: true,
+                sticksPerBox: true,
+              },
+            },
           },
         },
       },
@@ -80,6 +121,7 @@ export class StockInService {
         ...l,
         buyingPrice: toMoney(l.buyingPrice),
         lineTotal: toMoney(l.lineTotal),
+        qtyLabel: formatStockInLineQty(l),
       })),
     }));
   }
@@ -94,7 +136,9 @@ export class StockInService {
       let totalAmount = 0;
       const preparedLines: Array<{
         itemId: number;
+        unit: UnitType;
         quantity: number;
+        extraSticks: number;
         buyingPrice: number;
         lineTotal: number;
       }> = [];
@@ -105,23 +149,103 @@ export class StockInService {
         if (!item) throw new NotFoundException(`Item #${line.itemId} not found.`);
 
         const buyingPrice = toMoney(line.buyingPrice);
-        const lineTotal = toMoney(buyingPrice * line.quantity);
-        totalAmount += lineTotal;
+        const isCig = item.section === Section.CIGARETTE;
 
-        preparedLines.push({
-          itemId: line.itemId,
-          quantity: line.quantity,
-          buyingPrice,
-          lineTotal,
-        });
+        if (isCig) {
+          const sticksPerBox = item.sticksPerBox || 20;
+          const isSticksOnlyUnit = line.unit === UnitType.STICK;
+          const extraSticks = isSticksOnlyUnit ? 0 : (line.extraSticks ?? 0);
 
-        await tx.item.update({
-          where: { id: item.id },
-          data: {
-            stockQty: item.stockQty + line.quantity,
+          if (isSticksOnlyUnit) {
+            if (line.quantity <= 0) {
+              throw new BadRequestException(`Please enter at least 1 stick for "${item.name}".`);
+            }
+            const lineTotal = toMoney(buyingPrice * line.quantity);
+            totalAmount += lineTotal;
+
+            let stockQty = item.stockQty;
+            let openSticks = item.openSticks + line.quantity;
+            while (openSticks >= sticksPerBox) {
+              openSticks -= sticksPerBox;
+              stockQty += 1;
+            }
+
+            await tx.item.update({
+              where: { id: item.id },
+              data: {
+                stockQty,
+                openSticks,
+                ...(buyingPrice > 0 ? { buyingPrice: toMoney(buyingPrice * sticksPerBox) } : {}),
+              },
+            });
+
+            preparedLines.push({
+              itemId: line.itemId,
+              unit: UnitType.STICK,
+              quantity: line.quantity,
+              extraSticks: 0,
+              buyingPrice,
+              lineTotal,
+            });
+          } else {
+            if (line.quantity <= 0 && extraSticks <= 0) {
+              throw new BadRequestException(
+                `Please enter boxes or sticks for "${item.name}".`,
+              );
+            }
+            const stickBuyingPrice = toMoney(buyingPrice / sticksPerBox);
+            const lineTotal = toMoney(buyingPrice * line.quantity + stickBuyingPrice * extraSticks);
+            totalAmount += lineTotal;
+
+            let stockQty = item.stockQty + line.quantity;
+            let openSticks = item.openSticks + extraSticks;
+            while (openSticks >= sticksPerBox) {
+              openSticks -= sticksPerBox;
+              stockQty += 1;
+            }
+
+            await tx.item.update({
+              where: { id: item.id },
+              data: {
+                stockQty,
+                openSticks,
+                ...(buyingPrice > 0 ? { buyingPrice } : {}),
+              },
+            });
+
+            preparedLines.push({
+              itemId: line.itemId,
+              unit: UnitType.BOX,
+              quantity: line.quantity,
+              extraSticks,
+              buyingPrice,
+              lineTotal,
+            });
+          }
+        } else {
+          if (line.quantity <= 0) {
+            throw new BadRequestException(`Quantity must be at least 1 for "${item.name}".`);
+          }
+          const lineTotal = toMoney(buyingPrice * line.quantity);
+          totalAmount += lineTotal;
+
+          preparedLines.push({
+            itemId: line.itemId,
+            unit: item.unitType,
+            quantity: line.quantity,
+            extraSticks: 0,
             buyingPrice,
-          },
-        });
+            lineTotal,
+          });
+
+          await tx.item.update({
+            where: { id: item.id },
+            data: {
+              stockQty: item.stockQty + line.quantity,
+              ...(buyingPrice > 0 ? { buyingPrice } : {}),
+            },
+          });
+        }
       }
 
       totalAmount = toMoney(totalAmount);
@@ -145,7 +269,11 @@ export class StockInService {
         include: {
           supplier: { select: { id: true, name: true } },
           lines: {
-            include: { item: { select: { id: true, name: true, section: true, unitType: true } } },
+            include: {
+              item: {
+                select: { id: true, name: true, section: true, unitType: true, sticksPerBox: true },
+              },
+            },
           },
         },
       });
@@ -159,6 +287,7 @@ export class StockInService {
           ...l,
           buyingPrice: toMoney(l.buyingPrice),
           lineTotal: toMoney(l.lineTotal),
+          qtyLabel: formatStockInLineQty(l),
         })),
       };
     });
@@ -179,15 +308,38 @@ export class StockInService {
         await tx.$queryRaw`SELECT id FROM "Item" WHERE id = ${line.itemId} FOR UPDATE`;
         const item = await tx.item.findUnique({ where: { id: line.itemId } });
         if (!item) continue;
-        if (item.stockQty < line.quantity) {
-          throw new BadRequestException(
-            `Cannot cancel: "${item.name}" only has ${item.stockQty} left, less than ${line.quantity} stocked in.`,
-          );
+
+        if (item.section === Section.CIGARETTE) {
+          const sticksPerBox = item.sticksPerBox || 20;
+          const removeSticks =
+            line.unit === UnitType.STICK
+              ? line.quantity
+              : line.quantity * sticksPerBox + (line.extraSticks || 0);
+          const totalAvailable = item.stockQty * sticksPerBox + item.openSticks;
+          if (totalAvailable < removeSticks) {
+            throw new BadRequestException(
+              `Cannot cancel: "${item.name}" only has ${item.stockQty} box + ${item.openSticks} stick left, less than what was stocked in.`,
+            );
+          }
+          const remaining = totalAvailable - removeSticks;
+          await tx.item.update({
+            where: { id: item.id },
+            data: {
+              stockQty: Math.floor(remaining / sticksPerBox),
+              openSticks: remaining % sticksPerBox,
+            },
+          });
+        } else {
+          if (item.stockQty < line.quantity) {
+            throw new BadRequestException(
+              `Cannot cancel: "${item.name}" only has ${item.stockQty} left, less than ${line.quantity} stocked in.`,
+            );
+          }
+          await tx.item.update({
+            where: { id: item.id },
+            data: { stockQty: item.stockQty - line.quantity },
+          });
         }
-        await tx.item.update({
-          where: { id: item.id },
-          data: { stockQty: item.stockQty - line.quantity },
-        });
       }
 
       const updated = await tx.stockIn.update({

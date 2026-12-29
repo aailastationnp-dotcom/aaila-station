@@ -355,86 +355,196 @@
     }
   }
 
-  // ---------- HOME ----------
+  // ---------- HOME (Shop Pulse Bento Dashboard) ----------
+  function buildRingSvg(pct, strokeColor, trackColor = 'rgba(17,24,39,0.09)') {
+    const r = 35;
+    const c = 2 * Math.PI * r;
+    const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
+    const offset = c - (clamped / 100) * c;
+    return `<svg class="ring-svg" viewBox="0 0 86 86" aria-hidden="true">
+      <circle cx="43" cy="43" r="${r}" fill="none" stroke="${trackColor}" stroke-width="9"></circle>
+      <circle cx="43" cy="43" r="${r}" fill="none" stroke="${strokeColor}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}"></circle>
+    </svg>`;
+  }
+
   async function renderHome(el) {
     const d = await api('/dashboard/today');
     const c = d.cash;
-    const cashStatusBadge =
+    const salesTotal = Number(d.sales.total || 0);
+    const cashSales = Number(d.payments?.cashSales ?? d.sales.cash ?? 0);
+    const onlineSales = Number(d.payments?.onlineSales ?? d.sales.online ?? 0);
+    const udharSales = Number(d.payments?.udharSales ?? d.sales.udhar ?? 0);
+    const totalCashIn = Number(d.payments?.totalCashIn ?? cashSales + Number(c.udharCashReceived || 0));
+    const totalOnlineIn = Number(d.payments?.totalOnlineIn ?? onlineSales);
+    const expensesTotal = Number(d.expenses?.total ?? d.profit.expenses ?? 0);
+    const expensesCount = Number(d.expenses?.count ?? 0);
+    const expensesCash = Number(d.expenses?.cash ?? 0);
+    const expensesOnline = Number(d.expenses?.online ?? 0);
+    const totalItems = Math.max(1, Number(d.totalItemsCount ?? d.lowStockItems.length));
+    const lowCount = d.lowStockItems.length;
+
+    const cashPct = salesTotal > 0 ? Math.round((cashSales / salesTotal) * 100) : 0;
+    const onlinePct = salesTotal > 0 ? Math.round((onlineSales / salesTotal) * 100) : 0;
+    const udharPct = salesTotal > 0 ? Math.max(0, 100 - cashPct - onlinePct) : 0;
+    const expensePct = salesTotal > 0 ? Math.min(100, Math.round((expensesTotal / salesTotal) * 100)) : (expensesTotal > 0 ? 100 : 0);
+    const lowPct = Math.round((lowCount / totalItems) * 100);
+
+    const cashStatusLabel =
       c.status === 'OPEN'
-        ? '<span class="badge badge-gray">Day Open</span>'
+        ? 'Day Open'
         : c.status === 'EXACT'
-          ? '<span class="badge badge-green">Exact</span>'
+          ? 'Cash Exact'
           : c.status === 'SHORT'
-            ? `<span class="badge badge-red">Short ${rs(Math.abs(c.shortOrExtra))}</span>`
-            : `<span class="badge badge-blue">Extra ${rs(c.shortOrExtra)}</span>`;
+            ? `Short ${rs(Math.abs(c.shortOrExtra))}`
+            : `Extra ${rs(c.shortOrExtra)}`;
+
+    const cashStatusClass =
+      c.status === 'SHORT' ? 'warn' : c.status === 'EXACT' ? 'good' : '';
 
     el.innerHTML = `
-      <div class="page-title">
-        <span>Today — ${esc(d.businessDate)}</span>
-        <span class="badge badge-amber">NPR</span>
-      </div>
+      <section class="pulse-hero">
+        <div class="pulse-top">
+          <div>
+            <div class="pulse-eyebrow">Aaila Station · ${esc(d.businessDate)}</div>
+            <div class="pulse-amount">${rs(salesTotal)}</div>
+            <div style="font-size:13px;color:#fde68a;font-weight:600;margin-top:2px;">
+              Today's Sales · ${d.sales.count} bill${d.sales.count === 1 ? '' : 's'}
+            </div>
+          </div>
+          <span class="pulse-pill ${d.profit.net >= 0 ? 'good' : 'warn'}">
+            Profit ${rs(d.profit.net)}
+          </span>
+        </div>
 
-      <div class="btn-row" style="margin-bottom:14px;">
-        <button class="btn btn-primary" style="flex:1;min-width:140px;" data-quick="sale">💰 New Sale</button>
-        <button class="btn btn-green" style="flex:1;min-width:140px;" data-quick="stock-in">📦 Stock In</button>
-        <button class="btn btn-outline" style="flex:1;min-width:140px;" data-quick="expenses">💸 Expense</button>
-        <button class="btn btn-outline" style="flex:1;min-width:140px;" data-quick="daily-cash">🧮 Daily Cash</button>
-      </div>
+        <div class="pulse-pill-row">
+          <span class="pulse-pill">Drawer ${rs(c.expectedCash)}</span>
+          <span class="pulse-pill ${cashStatusClass}">${esc(cashStatusLabel)}</span>
+          ${d.profit.loss > 0 ? `<span class="pulse-pill warn">Loss ${rs(d.profit.loss)}</span>` : ''}
+        </div>
 
-      <div class="grid grid-4" style="margin-bottom:14px;">
-        <div class="kpi-card">
-          <div class="kpi-label">Today's Sales</div>
-          <div class="kpi-value">${rs(d.sales.total)}</div>
-          <div class="kpi-sub">${d.sales.count} sale(s) · Cash ${rs(d.sales.cash)}</div>
+        <div class="split-bar-wrap">
+          <div class="split-bar-track" aria-label="Payment split">
+            ${
+              salesTotal > 0
+                ? `<div class="split-seg cash" style="width:${cashPct}%"></div>
+                   <div class="split-seg online" style="width:${onlinePct}%"></div>
+                   <div class="split-seg udhar" style="width:${udharPct}%"></div>`
+                : `<div class="split-seg" style="width:100%;background:rgba(255,255,255,0.12)"></div>`
+            }
+          </div>
+          <div class="split-legend">
+            <span><i class="split-dot" style="background:#34d399;"></i>Cash ${cashPct}% (${rs(cashSales)})</span>
+            <span><i class="split-dot" style="background:#60a5fa;"></i>Online ${onlinePct}% (${rs(onlineSales)})</span>
+            <span><i class="split-dot" style="background:#fbbf24;"></i>Udhar ${udharPct}% (${rs(udharSales)})</span>
+          </div>
         </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Net Profit</div>
-          <div class="kpi-value ${d.profit.net >= 0 ? 'text-green' : 'text-red'}">${rs(d.profit.net)}</div>
-          <div class="kpi-sub">Gross ${rs(d.profit.gross)} − Loss ${rs(d.profit.loss)} − Exp ${rs(d.profit.expenses)}</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Expected Cash</div>
-          <div class="kpi-value">${rs(c.expectedCash)}</div>
-          <div class="kpi-sub">Opening ${rs(c.openingCash)} · ${cashStatusBadge}</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Udhar (Owed to Me)</div>
-          <div class="kpi-value text-blue">${rs(d.udhar.totalOwed)}</div>
-          <div class="kpi-sub">${d.udhar.customerCount} customer(s) owe</div>
-        </div>
-      </div>
 
-      <div class="grid grid-2" style="margin-bottom:14px;">
-        <div class="kpi-card">
-          <div class="kpi-label">Online Sales Today</div>
-          <div class="kpi-value">${rs(d.sales.online)}</div>
-          <div class="kpi-sub">Udhar sales today: ${rs(d.sales.udhar)}</div>
+        <div class="hero-actions">
+          <button type="button" class="hero-action-btn primary" data-quick="sale">💰 + Sale</button>
+          <button type="button" class="hero-action-btn" data-quick="stock-in">📦 Stock In</button>
+          <button type="button" class="hero-action-btn" data-quick="expenses">💸 Expense</button>
+          <button type="button" class="hero-action-btn" data-quick="daily-cash">🧮 Cash</button>
         </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Suppliers Owed</div>
-          <div class="kpi-value text-red">${rs(d.suppliers.totalOwed)}</div>
-          <div class="kpi-sub">${d.suppliers.supplierCount} supplier(s) unpaid</div>
-        </div>
-      </div>
+      </section>
+
+      <section class="bento-rings" aria-label="Shop metrics">
+        <button type="button" class="ring-tile tone-cash" data-quick="daily-cash">
+          <div class="ring-title">Cash Payment ↗</div>
+          <div class="ring-wrap">
+            ${buildRingSvg(cashPct, '#16a34a', '#dcfce7')}
+            <div class="ring-center">${cashPct}%<small>of sales</small></div>
+          </div>
+          <div class="ring-value text-green">${rs(totalCashIn)}</div>
+          <div class="ring-sub">Sales ${rs(cashSales)}${c.udharCashReceived > 0 ? `<br/>+ Udhar ${rs(c.udharCashReceived)}` : ''}</div>
+        </button>
+
+        <button type="button" class="ring-tile tone-online" data-quick="sale">
+          <div class="ring-title">Online Payment ↗</div>
+          <div class="ring-wrap">
+            ${buildRingSvg(onlinePct, '#2563eb', '#dbeafe')}
+            <div class="ring-center">${onlinePct}%<small>of sales</small></div>
+          </div>
+          <div class="ring-value text-blue">${rs(totalOnlineIn)}</div>
+          <div class="ring-sub">eSewa / Fonepay / Bank${d.payments?.udharOnlineReceived > 0 ? `<br/>+ Udhar ${rs(d.payments.udharOnlineReceived)}` : ''}</div>
+        </button>
+
+        <button type="button" class="ring-tile tone-expense" data-quick="expenses">
+          <div class="ring-title">Expenses ↗</div>
+          <div class="ring-wrap">
+            ${buildRingSvg(expensePct, '#d97706', '#fef3c7')}
+            <div class="ring-center">${expensesCount}<small>${expensesCount === 1 ? 'entry' : 'entries'}</small></div>
+          </div>
+          <div class="ring-value text-amber">${rs(expensesTotal)}</div>
+          <div class="ring-sub">Cash ${rs(expensesCash)} · Online ${rs(expensesOnline)}</div>
+        </button>
+
+        <button type="button" class="ring-tile ${lowCount > 0 ? 'tone-low' : 'tone-ok'}" data-quick="items">
+          <div class="ring-title">Low Stocks ↗</div>
+          <div class="ring-wrap">
+            ${buildRingSvg(lowCount > 0 ? Math.max(8, lowPct) : 100, lowCount > 0 ? '#dc2626' : '#16a34a', lowCount > 0 ? '#fee2e2' : '#dcfce7')}
+            <div class="ring-center">${lowCount}<small>of ${d.totalItemsCount ?? lowCount}</small></div>
+          </div>
+          <div class="ring-value ${lowCount > 0 ? 'text-red' : 'text-green'}">${lowCount > 0 ? `${lowCount} Low` : 'All OK'}</div>
+          <div class="ring-sub">${lowCount > 0 ? 'Tap to check items' : 'Every item stocked'}</div>
+        </button>
+      </section>
+
+      <section class="ledger-strip">
+        <button type="button" class="ledger-card" data-quick="udhar">
+          <div>
+            <div class="ledger-label">Udhar (Owed to Me)</div>
+            <div class="ledger-val text-blue">${rs(d.udhar.totalOwed)}</div>
+            <div class="kpi-sub">${d.udhar.customerCount} customer(s)</div>
+          </div>
+          <span class="badge badge-blue">Open →</span>
+        </button>
+
+        <button type="button" class="ledger-card" data-quick="suppliers">
+          <div>
+            <div class="ledger-label">Suppliers Owed</div>
+            <div class="ledger-val text-red">${rs(d.suppliers.totalOwed)}</div>
+            <div class="kpi-sub">${d.suppliers.supplierCount} unpaid</div>
+          </div>
+          <span class="badge badge-red">Pay →</span>
+        </button>
+
+        <button type="button" class="ledger-card" data-quick="daily-cash">
+          <div>
+            <div class="ledger-label">Gross Profit</div>
+            <div class="ledger-val ${d.profit.gross >= 0 ? 'text-green' : 'text-red'}">${rs(d.profit.gross)}</div>
+            <div class="kpi-sub">Opening cash ${rs(c.openingCash)}</div>
+          </div>
+          <span class="badge badge-green">Cash →</span>
+        </button>
+      </section>
 
       <div class="card">
-        <h2>Low Stock (${d.lowStockItems.length})</h2>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+          <h2 style="margin:0;">Low Stock Watchlist (${lowCount})</h2>
+          ${lowCount > 0 ? `<button type="button" class="btn btn-soft btn-sm" data-quick="stock-in">Restock →</button>` : ''}
+        </div>
         ${
-          d.lowStockItems.length === 0
+          lowCount === 0
             ? '<p class="text-muted" style="margin:0;">All items have enough stock.</p>'
             : d.lowStockItems
-                .map(
-                  (i) => `
-          <div class="list-item">
-            <div class="list-item-main">
-              <div class="list-item-title">${esc(i.name)} ${i.size ? `<span class="text-muted">(${esc(i.size)})</span>` : ''}</div>
-              <div class="list-item-meta">${i.section === 'CIGARETTE' ? 'Cigarettes' : 'Liquor'}${i.brand ? ' · ' + esc(i.brand) : ''}</div>
-            </div>
-            <div class="list-item-right">
-              <span class="badge badge-red">${esc(i.stockLabel)}</span>
-            </div>
-          </div>`,
-                )
+                .map((i) => {
+                  const cap = Math.max(1, i.lowStockThreshold || 1);
+                  const pct = i.stockQty <= 0 ? 4 : Math.min(100, Math.round((i.stockQty / (cap * 2)) * 100));
+                  const secLabel = i.section === 'CIGARETTE' ? 'Cigarettes' : i.section === 'SNACK' ? 'Snacks' : 'Liquor';
+                  return `
+                  <div class="stock-shelf-row">
+                    <div style="flex:1;min-width:160px;">
+                      <div class="list-item-title">${esc(i.name)} ${i.size ? `<span class="text-muted">(${esc(i.size)})</span>` : ''}</div>
+                      <div class="list-item-meta">${secLabel}${i.brand ? ' · ' + esc(i.brand) : ''}</div>
+                      <div class="stock-meter">
+                        <div class="stock-meter-fill ${i.stockQty === 0 && (!i.openSticks || i.openSticks === 0) ? 'zero' : 'low'}" style="width:${pct}%"></div>
+                      </div>
+                    </div>
+                    <div style="text-align:right;">
+                      <span class="badge ${i.stockQty === 0 && (!i.openSticks || i.openSticks === 0) ? 'badge-red' : 'badge-amber'}">${esc(i.stockLabel)}</span>
+                    </div>
+                  </div>`;
+                })
                 .join('')
         }
       </div>
@@ -925,10 +1035,30 @@
   }
 
   // ---------- STOCK IN ----------
+  function calcStockInDraftLineTotal(l) {
+    if (l.isCig) {
+      const stickCost = l.buyingPrice / (l.sticksPerBox || 20);
+      return Math.round((l.buyingPrice * l.quantity + stickCost * (l.extraSticks || 0)) * 100) / 100;
+    }
+    return Math.round(l.buyingPrice * l.quantity * 100) / 100;
+  }
+
+  function formatDraftStockInQty(l) {
+    if (l.isCig) {
+      const parts = [];
+      if (l.quantity > 0) parts.push(`${l.quantity} box${l.quantity === 1 ? '' : 'es'}`);
+      if (l.extraSticks > 0) parts.push(`${l.extraSticks} stick${l.extraSticks === 1 ? '' : 's'}`);
+      return parts.join(' + ') || '0';
+    }
+    return `${l.quantity}`;
+  }
+
   async function renderStockIn(el) {
     await loadCoreLists();
     const list = await api('/stock-in');
-    const draftTotal = state.stockInDraftLines.reduce((s, l) => s + l.buyingPrice * l.quantity, 0);
+    const draftTotal = Math.round(
+      state.stockInDraftLines.reduce((s, l) => s + calcStockInDraftLineTotal(l), 0) * 100,
+    ) / 100;
 
     el.innerHTML = `
       <div class="page-title"><span>Stock In (Purchases)</span></div>
@@ -945,22 +1075,27 @@
                 </div>
               </div>`
             : `
-          <div class="form-row cols-3">
+          <div class="field">
+            <label>Item</label>
+            <select id="siItemSelect">
+              ${state.items.map((i) => `<option value="${i.id}" data-bp="${i.buyingPrice}" data-sec="${i.section}" data-spb="${i.sticksPerBox || 20}">${esc(i.name)}${i.size ? ' · ' + esc(i.size) : ''} (${i.section === 'CIGARETTE' ? 'Box + Stick' : i.unitType})</option>`).join('')}
+            </select>
+          </div>
+          <div id="siQtyFields" class="form-row cols-3">
             <div class="field">
-              <label>Item</label>
-              <select id="siItemSelect">
-                ${state.items.map((i) => `<option value="${i.id}" data-bp="${i.buyingPrice}">${esc(i.name)} (${i.section === 'CIGARETTE' ? 'Box' : i.unitType})</option>`).join('')}
-              </select>
+              <label id="siQtyLabel">Quantity</label>
+              <input id="siQtyInput" type="number" min="0" value="1" />
+            </div>
+            <div id="siStickField" class="field hidden">
+              <label>Extra Sticks (loose)</label>
+              <input id="siStickInput" type="number" min="0" value="0" />
             </div>
             <div class="field">
-              <label>Quantity (${'boxes / bottles / cans'})</label>
-              <input id="siQtyInput" type="number" min="1" value="1" />
-            </div>
-            <div class="field">
-              <label>Buying Price each (Rs)</label>
+              <label id="siPriceLabel">Buying Price each (Rs)</label>
               <input id="siPriceInput" type="number" step="0.01" min="0" value="${state.items[0]?.buyingPrice ?? 0}" />
             </div>
           </div>
+          <div id="siLinePreview" class="text-muted" style="font-size:13px;font-weight:600;margin:-4px 0 10px;"></div>
           <button id="siAddLineBtn" type="button" class="btn btn-soft btn-block" style="margin-bottom:12px;">+ Add Item to Bill</button>
 
           ${
@@ -970,8 +1105,8 @@
               ${state.stockInDraftLines
                 .map(
                   (l, idx) => `
-                <div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid #eee;">
-                  <span><strong>${esc(l.name)}</strong> × ${l.quantity} @ ${rs(l.buyingPrice)} = ${rs(l.quantity * l.buyingPrice)}</span>
+                <div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid #eee;gap:8px;">
+                  <span><strong>${esc(l.name)}</strong> × ${esc(formatDraftStockInQty(l))} @ ${rs(l.buyingPrice)}${l.isCig ? '/box' : ''} = <strong>${rs(calcStockInDraftLineTotal(l))}</strong></span>
                   <button type="button" class="btn btn-outline btn-sm" data-rm-si="${idx}">✕</button>
                 </div>`,
                 )
@@ -1022,7 +1157,7 @@
                 ${esc(r.supplier.name)} — ${rs(r.totalAmount)}
                 ${r.status === 'CANCELLED' ? '<span class="badge badge-red">CANCELLED</span>' : ''}
               </div>
-              <div class="list-item-meta">${esc(r.businessDate)} · ${r.lines.map((l) => `${esc(l.item.name)} ×${l.quantity} @ ${rs(l.buyingPrice)}`).join(', ')}</div>
+              <div class="list-item-meta">${esc(r.businessDate)} · ${r.lines.map((l) => `${esc(l.item.name)} × ${esc(l.qtyLabel || l.quantity)} @ ${rs(l.buyingPrice)}`).join(', ')}</div>
               <div class="list-item-meta">Paid: ${rs(r.paidAmount)} (${esc(r.paidMethod)}) · Unpaid: <strong class="${r.unpaidAmount > 0 ? 'text-red' : 'text-green'}">${rs(r.unpaidAmount)}</strong></div>
             </div>
             <div class="list-item-right">
@@ -1042,17 +1177,67 @@
 
     const sel = $('#siItemSelect');
     if (sel) {
+      const updateSiFields = () => {
+        const opt = sel.options[sel.selectedIndex];
+        const isCig = opt.dataset.sec === 'CIGARETTE';
+        const spb = Number(opt.dataset.spb || 20);
+        $('#siStickField').classList.toggle('hidden', !isCig);
+        $('#siQtyFields').className = isCig ? 'form-row cols-3' : 'form-row cols-2';
+        $('#siQtyLabel').textContent = isCig ? `Boxes (1 box = ${spb} sticks)` : 'Quantity';
+        $('#siPriceLabel').textContent = isCig ? 'Buying Price per Box (Rs)' : 'Buying Price each (Rs)';
+        updateLinePreview();
+      };
+
+      const updateLinePreview = () => {
+        const opt = sel.options[sel.selectedIndex];
+        const isCig = opt.dataset.sec === 'CIGARETTE';
+        const spb = Number(opt.dataset.spb || 20);
+        const qty = Number($('#siQtyInput').value || 0);
+        const sticks = isCig ? Number($('#siStickInput').value || 0) : 0;
+        const bp = Number($('#siPriceInput').value || 0);
+        const prev = $('#siLinePreview');
+        if (isCig) {
+          const stickCost = Math.round((bp / spb) * 100) / 100;
+          const total = Math.round((bp * qty + stickCost * sticks) * 100) / 100;
+          prev.textContent = `Example: ${qty} box${qty === 1 ? '' : 'es'} + ${sticks} stick${sticks === 1 ? '' : 's'} · ${rs(stickCost)}/stick · Line total: ${rs(total)}`;
+        } else {
+          prev.textContent = `Line total: ${rs(Math.round(bp * qty * 100) / 100)}`;
+        }
+      };
+
       sel.onchange = () => {
         const opt = sel.options[sel.selectedIndex];
         $('#siPriceInput').value = opt.dataset.bp || 0;
+        $('#siStickInput').value = 0;
+        updateSiFields();
       };
+      $('#siQtyInput').addEventListener('input', updateLinePreview);
+      $('#siStickInput').addEventListener('input', updateLinePreview);
+      $('#siPriceInput').addEventListener('input', updateLinePreview);
+      updateSiFields();
+
       $('#siAddLineBtn').onclick = () => {
         const itemId = Number(sel.value);
         const item = state.items.find((x) => x.id === itemId);
-        const qty = Number($('#siQtyInput').value);
-        const bp = Number($('#siPriceInput').value);
-        if (!item || qty < 1 || bp < 0) return showToast('Enter valid quantity and buying price.', 'err');
-        state.stockInDraftLines.push({ itemId, name: item.name, quantity: qty, buyingPrice: bp });
+        const isCig = item?.section === 'CIGARETTE';
+        const qty = Number($('#siQtyInput').value || 0);
+        const extraSticks = isCig ? Number($('#siStickInput').value || 0) : 0;
+        const bp = Number($('#siPriceInput').value || 0);
+        if (!item || bp < 0 || qty < 0 || extraSticks < 0) {
+          return showToast('Enter valid quantity and buying price.', 'err');
+        }
+        if (isCig ? (qty + extraSticks < 1) : (qty < 1)) {
+          return showToast(isCig ? 'Enter at least 1 box or 1 stick.' : 'Enter quantity of at least 1.', 'err');
+        }
+        state.stockInDraftLines.push({
+          itemId,
+          name: item.name,
+          isCig,
+          sticksPerBox: item.sticksPerBox || 20,
+          quantity: Math.floor(qty),
+          extraSticks: Math.floor(extraSticks),
+          buyingPrice: bp,
+        });
         renderStockIn(el);
       };
     }
@@ -1081,7 +1266,9 @@
               supplierId: Number($('#siSupplierSelect').value),
               lines: state.stockInDraftLines.map((l) => ({
                 itemId: l.itemId,
+                unit: l.isCig ? 'BOX' : undefined,
                 quantity: l.quantity,
+                extraSticks: l.isCig ? l.extraSticks : 0,
                 buyingPrice: l.buyingPrice,
               })),
               paidAmount: Number($('#siPaidInput').value || 0),

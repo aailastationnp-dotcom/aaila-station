@@ -3,6 +3,7 @@ import { PaymentMethod, RecordStatus } from '@prisma/client';
 import { IsBoolean, IsEnum, IsNumber, IsOptional, IsString, Min, MinLength } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { resolveBusinessDate, toMoney } from '../common/nepal-time';
+import { formatStockInLineQty } from '../stock-in/stock-in.module';
 
 class CreateSupplierDto {
   @IsString()
@@ -125,7 +126,7 @@ export class SuppliersService {
         stockIns: {
           orderBy: { createdAt: 'desc' },
           include: {
-            lines: { include: { item: { select: { id: true, name: true, section: true, unitType: true } } } },
+            lines: { include: { item: { select: { id: true, name: true, section: true, unitType: true, sticksPerBox: true } } } },
           },
         },
         payments: {
@@ -162,6 +163,7 @@ export class SuppliersService {
           ...l,
           buyingPrice: toMoney(l.buyingPrice),
           lineTotal: toMoney(l.lineTotal),
+          qtyLabel: formatStockInLineQty(l),
         })),
       })),
       payments: supplier.payments.map((p) => ({

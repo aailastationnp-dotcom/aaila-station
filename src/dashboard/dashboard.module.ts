@@ -25,6 +25,9 @@ export class DashboardService {
       salesAgg,
       lossesAgg,
       expensesAgg,
+      expensesCashAgg,
+      expensesOnlineAgg,
+      udharOnlineAgg,
       drawingsAgg,
       items,
       dailyCash,
@@ -48,6 +51,19 @@ export class DashboardService {
       }),
       this.prisma.expense.aggregate({
         where: { businessDate, status: RecordStatus.ACTIVE },
+        _count: { id: true },
+        _sum: { amount: true },
+      }),
+      this.prisma.expense.aggregate({
+        where: { businessDate, status: RecordStatus.ACTIVE, method: 'CASH' },
+        _sum: { amount: true },
+      }),
+      this.prisma.expense.aggregate({
+        where: { businessDate, status: RecordStatus.ACTIVE, method: 'ONLINE' },
+        _sum: { amount: true },
+      }),
+      this.prisma.udharPayment.aggregate({
+        where: { businessDate, status: RecordStatus.ACTIVE, method: 'ONLINE' },
         _sum: { amount: true },
       }),
       this.prisma.drawing.aggregate({
@@ -64,9 +80,15 @@ export class DashboardService {
     ]);
 
     const todaySales = toMoney(salesAgg._sum.totalAmount);
+    const cashSales = toMoney(salesAgg._sum.cashPaid);
+    const onlineSales = toMoney(salesAgg._sum.onlinePaid);
+    const udharSales = toMoney(salesAgg._sum.creditAmount);
+    const udharOnlineReceived = toMoney(udharOnlineAgg._sum.amount);
     const grossProfit = toMoney(salesAgg._sum.totalProfit);
     const lossAmount = toMoney(lossesAgg._sum.totalLoss);
     const expensesTotal = toMoney(expensesAgg._sum.amount);
+    const expensesCash = toMoney(expensesCashAgg._sum.amount);
+    const expensesOnline = toMoney(expensesOnlineAgg._sum.amount);
     const drawingsTotal = toMoney(drawingsAgg._sum.amount);
     const netProfit = toMoney(grossProfit - lossAmount - expensesTotal);
 
@@ -84,12 +106,28 @@ export class DashboardService {
       nepalNow: formatNepalDateTime(),
       timezone: NEPAL_TZ,
       currency: 'NPR',
+      totalItemsCount: items.length,
       sales: {
         count: salesAgg._count.id,
         total: todaySales,
-        cash: toMoney(salesAgg._sum.cashPaid),
-        online: toMoney(salesAgg._sum.onlinePaid),
-        udhar: toMoney(salesAgg._sum.creditAmount),
+        cash: cashSales,
+        online: onlineSales,
+        udhar: udharSales,
+      },
+      payments: {
+        cashSales,
+        onlineSales,
+        udharSales,
+        udharCashReceived: dailyCash.udharCashReceived,
+        udharOnlineReceived,
+        totalCashIn: toMoney(cashSales + dailyCash.udharCashReceived),
+        totalOnlineIn: toMoney(onlineSales + udharOnlineReceived),
+      },
+      expenses: {
+        count: expensesAgg._count.id,
+        total: expensesTotal,
+        cash: expensesCash,
+        online: expensesOnline,
       },
       profit: {
         gross: grossProfit,
